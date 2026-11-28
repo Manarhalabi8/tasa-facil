@@ -87,6 +87,21 @@
 
   --shadow-neon-cyan: 0 0 30px rgba(34, 211, 238, 0.4);
   --shadow-neon-emerald: 0 0 30px rgba(52, 211, 153, 0.4);
+
+  /* Bootstrap mantiene sus colores claros aunque cambiemos data-theme.
+     Los reasignamos para que .text-muted, .text-secondary, etc. no queden
+     en gris oscuro sobre superficies oscuras. */
+  --bs-body-color: var(--color-text);
+  --bs-body-bg: var(--color-bg);
+  --bs-secondary-color: var(--color-text-muted);
+  --bs-tertiary-color: var(--color-text-secondary);
+  --bs-border-color: var(--color-border);
+}
+
+[data-theme="dark"] .text-muted,
+[data-theme="dark"] .text-secondary,
+[data-theme="dark"] .text-black-50 {
+  color: var(--color-text-muted) !important;
 }
 
 /* ===== Base ===== */
@@ -746,6 +761,20 @@ select:focus-visible {
 
 .form-control::placeholder {
   color: var(--color-text-muted);
+}
+
+.errorlist {
+  list-style: none;
+  padding: 0;
+  margin: 0.4rem 0 0;
+  color: #ef4444;
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.alert .errorlist {
+  margin: 0;
+  color: inherit;
 }
 
 /* ===== Panel Dashboard Premium ===== */

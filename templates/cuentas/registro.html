@@ -15,23 +15,34 @@
                     <p class="text-muted small">Únete a TasaFácil y comienza a gestionar tus finanzas</p>
                 </div>
 
-                <form method="post" novalidate>
+                <form method="post" novalidate data-validacion="registro">
                     {% csrf_token %}
+                    {% if form.non_field_errors %}
+                        <div class="alert alert-danger small" role="alert">{{ form.non_field_errors }}</div>
+                    {% endif %}
                     <div class="mb-4">
-                        <label for="id_username" class="form-label"><i class="bi bi-person-fill text-neon-cyan me-2"></i>Nombre de Usuario</label>
+                        <label for="{{ form.username.id_for_label }}" class="form-label"><i class="bi bi-person-fill text-neon-cyan me-2"></i>Nombre de Usuario</label>
                         {{ form.username }}
+                        {{ form.username.errors }}
+                        <div class="validacion-en-vivo" data-validacion="{{ form.username.id_for_label }}"></div>
                     </div>
                     <div class="mb-4">
-                        <label for="id_email" class="form-label"><i class="bi bi-envelope-fill text-neon-cyan me-2"></i>Correo Electrónico</label>
+                        <label for="{{ form.email.id_for_label }}" class="form-label"><i class="bi bi-envelope-fill text-neon-cyan me-2"></i>Correo Electrónico</label>
                         {{ form.email }}
+                        {{ form.email.errors }}
+                        <div class="validacion-en-vivo" data-validacion="{{ form.email.id_for_label }}"></div>
                     </div>
                     <div class="mb-4">
-                        <label for="id_password1" class="form-label"><i class="bi bi-lock-fill text-neon-cyan me-2"></i>Contraseña</label>
+                        <label for="{{ form.password1.id_for_label }}" class="form-label"><i class="bi bi-lock-fill text-neon-cyan me-2"></i>Contraseña</label>
                         {{ form.password1 }}
+                        {{ form.password1.errors }}
+                        <div class="validacion-en-vivo" data-validacion="{{ form.password1.id_for_label }}"></div>
                     </div>
                     <div class="mb-6">
-                        <label for="id_password2" class="form-label"><i class="bi bi-lock-fill text-neon-cyan me-2"></i>Confirmar Contraseña</label>
+                        <label for="{{ form.password2.id_for_label }}" class="form-label"><i class="bi bi-lock-fill text-neon-cyan me-2"></i>Confirmar Contraseña</label>
                         {{ form.password2 }}
+                        {{ form.password2.errors }}
+                        <div class="validacion-en-vivo" data-validacion="{{ form.password2.id_for_label }}"></div>
                     </div>
                     <button type="submit" class="btn btn-tasafacil-submit w-100" aria-label="Registrarse">
                         <i class="bi bi-person-plus me-2"></i>Crear Cuenta
