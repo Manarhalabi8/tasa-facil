@@ -42,15 +42,20 @@ def calcular_presupuesto(
     """Calcula totales, ganancia y alerta de pérdida de un presupuesto.
 
     ``items`` es una lista de diccionarios con ``costo_usd_unitario``,
-    ``cantidad`` y ``tasa_compra_valor``. Retorna un diccionario con los
-    resultados listos para asignarse al modelo.
+    ``cantidad`` y ``tasa_compra_valor``. En el modo ``ITEM`` cada ítem
+    aporta su propio ``precio_venta_usd_unitario`` (o su
+    ``porcentaje_ganancia``). Retorna un diccionario con los resultados
+    listos para asignarse al modelo.
     """
 
     tasa_venta_valor = _dec(tasa_venta_valor)
     if tasa_venta_valor <= 0:
         raise ValueError('La tasa de venta debe ser mayor que cero.')
 
+    es_por_item = modo == 'ITEM'
     total_costo_bs = Decimal('0')
+    total_venta_bs = Decimal('0')
+    total_venta_usd = Decimal('0')
     detalle_items = []
 
     for item in items:
@@ -67,20 +72,57 @@ def calcular_presupuesto(
         subtotal_bs = subtotal_usd * tasa_compra
         total_costo_bs += subtotal_bs
 
-        detalle_items.append(
-            {
-                'nombre_snapshot': item.get('nombre_snapshot', ''),
-                'producto': getattr(item.get('producto'), 'pk', item.get('producto')),
-                'costo_usd_unitario': str(_q(costo)),
-                'cantidad': str(_q(cantidad)),
-                'tasa_compra_fuente': item.get('tasa_compra_fuente', ''),
-                'tasa_compra_valor': str(_q(tasa_compra)),
-                'subtotal_usd': str(_q(subtotal_usd)),
-                'subtotal_bs': str(_q(subtotal_bs)),
-            }
-        )
+        detalle = {
+            'nombre_snapshot': item.get('nombre_snapshot', ''),
+            'producto': getattr(item.get('producto'), 'pk', item.get('producto')),
+            'costo_usd_unitario': str(_q(costo)),
+            'cantidad': str(_q(cantidad)),
+            'tasa_compra_fuente': item.get('tasa_compra_fuente', ''),
+            'tasa_compra_valor': str(_q(tasa_compra)),
+            'subtotal_usd': str(_q(subtotal_usd)),
+            'subtotal_bs': str(_q(subtotal_bs)),
+        }
 
-    if modo == 'PRECIO':
+        if es_por_item:
+            precio = item.get('precio_venta_usd_unitario')
+            porcentaje = item.get('porcentaje_ganancia')
+
+            if precio is None and porcentaje is None:
+                raise ValueError(
+                    'Cada ítem debe tener un precio de venta o un porcentaje de ganancia.'
+                )
+
+            if precio is None:
+                precio = costo * (Decimal('1') + _dec(porcentaje) / CIEN)
+
+            precio = _dec(precio)
+            if precio <= 0:
+                raise ValueError(
+                    'El precio de venta de cada ítem debe ser mayor que cero.'
+                )
+
+            if porcentaje is None:
+                porcentaje = ((precio - costo) / costo) * CIEN
+
+            venta_usd = precio * cantidad
+            venta_bs = venta_usd * tasa_venta_valor
+            total_venta_usd += venta_usd
+            total_venta_bs += venta_bs
+
+            detalle.update(
+                {
+                    'precio_venta_usd_unitario': str(_q(precio)),
+                    'porcentaje_ganancia': str(_q(porcentaje)),
+                    'subtotal_venta_usd': str(_q(venta_usd)),
+                    'subtotal_venta_bs': str(_q(venta_bs)),
+                }
+            )
+
+        detalle_items.append(detalle)
+
+    if es_por_item:
+        pass
+    elif modo == 'PRECIO':
         if precio_venta_usd_total is None:
             raise ValueError('Debes indicar el precio de venta total en USD.')
         total_venta_usd = _dec(precio_venta_usd_total)

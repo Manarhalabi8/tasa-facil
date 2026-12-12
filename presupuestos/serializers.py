@@ -22,6 +22,18 @@ class ItemPresupuestoSerializer(serializers.ModelSerializer):
         decimal_places=2,
         read_only=True,
     )
+    subtotal_venta_usd = serializers.DecimalField(
+        max_digits=16,
+        decimal_places=2,
+        read_only=True,
+        allow_null=True,
+    )
+    subtotal_venta_bs = serializers.DecimalField(
+        max_digits=18,
+        decimal_places=2,
+        read_only=True,
+        allow_null=True,
+    )
 
     class Meta:
         model = ItemPresupuesto
@@ -33,8 +45,12 @@ class ItemPresupuestoSerializer(serializers.ModelSerializer):
             'cantidad',
             'tasa_compra_fuente',
             'tasa_compra_valor',
+            'precio_venta_usd_unitario',
+            'porcentaje_ganancia',
             'subtotal_usd',
             'subtotal_bs',
+            'subtotal_venta_usd',
+            'subtotal_venta_bs',
         )
         read_only_fields = ('id',)
 
@@ -61,6 +77,13 @@ class ItemPresupuestoSerializer(serializers.ModelSerializer):
     def validate_tasa_compra_valor(self, value):
         if value <= 0:
             raise serializers.ValidationError('La tasa de compra debe ser mayor que cero.')
+        return value
+
+    def validate_precio_venta_usd_unitario(self, value):
+        if value is not None and value <= 0:
+            raise serializers.ValidationError(
+                'El precio de venta debe ser mayor que cero.'
+            )
         return value
 
 
@@ -113,11 +136,27 @@ class PresupuestoSerializer(serializers.ModelSerializer):
             getattr(self.instance, 'precio_venta_usd_total', None),
         )
 
-        if modo == Presupuesto.PRECIO and precio is None:
+        if modo == Presupuesto.ITEM:
+            items = attrs.get('items')
+            if items is not None:
+                for indice, item in enumerate(items, start=1):
+                    if (
+                        item.get('precio_venta_usd_unitario') is None
+                        and item.get('porcentaje_ganancia') is None
+                    ):
+                        raise serializers.ValidationError(
+                            {
+                                'items': (
+                                    f'El ítem {indice} necesita un precio de venta '
+                                    'o un porcentaje de ganancia.'
+                                )
+                            }
+                        )
+        elif modo == Presupuesto.PRECIO and precio is None:
             raise serializers.ValidationError(
                 {'precio_venta_usd_total': 'Debes indicar el precio de venta total en USD.'}
             )
-        if modo == Presupuesto.PORCENTAJE and porcentaje is None:
+        elif modo == Presupuesto.PORCENTAJE and porcentaje is None:
             raise serializers.ValidationError(
                 {'porcentaje_ganancia_objetivo': 'Debes indicar el porcentaje objetivo.'}
             )
@@ -129,17 +168,34 @@ class PresupuestoSerializer(serializers.ModelSerializer):
 
         return attrs
 
+    @staticmethod
+    def _normalizar_items(items_data, resultados):
+        """Guarda precio y porcentaje calculados en cada ítem del modo ITEM."""
+
+        for item_data, detalle in zip(items_data, resultados['items']):
+            item_data['precio_venta_usd_unitario'] = Decimal(
+                detalle['precio_venta_usd_unitario']
+            )
+            item_data['porcentaje_ganancia'] = Decimal(
+                detalle['porcentaje_ganancia']
+            )
+
     def create(self, validated_data):
         items_data = validated_data.pop('items')
         request = self.context['request']
+        modo = validated_data.get('modo', Presupuesto.PORCENTAJE)
 
         resultados = calcular_presupuesto(
             items_data,
             validated_data['tasa_venta_valor'],
-            validated_data.get('modo', Presupuesto.PORCENTAJE),
+            modo,
             validated_data.get('porcentaje_ganancia_objetivo'),
             validated_data.get('precio_venta_usd_total'),
         )
+
+        if modo == Presupuesto.ITEM:
+            self._normalizar_items(items_data, resultados)
+            validated_data['precio_venta_usd_total'] = resultados['total_venta_usd']
 
         with transaction.atomic():
             presupuesto = Presupuesto.objects.create(
@@ -166,6 +222,8 @@ class PresupuestoSerializer(serializers.ModelSerializer):
                     'cantidad': item.cantidad,
                     'tasa_compra_fuente': item.tasa_compra_fuente,
                     'tasa_compra_valor': item.tasa_compra_valor,
+                    'precio_venta_usd_unitario': item.precio_venta_usd_unitario,
+                    'porcentaje_ganancia': item.porcentaje_ganancia,
                 }
                 for item in instance.items.all()
             ]
@@ -190,6 +248,10 @@ class PresupuestoSerializer(serializers.ModelSerializer):
             porcentaje,
             precio,
         )
+
+        if modo == Presupuesto.ITEM:
+            self._normalizar_items(items_data, resultados)
+            validated_data['precio_venta_usd_total'] = resultados['total_venta_usd']
 
         with transaction.atomic():
             for attr, value in validated_data.items():
@@ -243,6 +305,19 @@ class CalculoItemSerializer(serializers.Serializer):
         decimal_places=2,
         min_value=Decimal('0.01'),
     )
+    precio_venta_usd_unitario = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        min_value=Decimal('0.01'),
+        required=False,
+        allow_null=True,
+    )
+    porcentaje_ganancia = serializers.DecimalField(
+        max_digits=6,
+        decimal_places=2,
+        required=False,
+        allow_null=True,
+    )
 
     def validate_producto(self, value):
         request = self.context.get('request')
@@ -285,7 +360,23 @@ class CalculoPresupuestoSerializer(serializers.Serializer):
     )
 
     def validate(self, attrs):
-        if attrs.get('modo') == Presupuesto.PRECIO:
+        modo = attrs.get('modo', Presupuesto.PORCENTAJE)
+
+        if modo == Presupuesto.ITEM:
+            for indice, item in enumerate(attrs.get('items') or [], start=1):
+                if (
+                    item.get('precio_venta_usd_unitario') is None
+                    and item.get('porcentaje_ganancia') is None
+                ):
+                    raise serializers.ValidationError(
+                        {
+                            'items': (
+                                f'El ítem {indice} necesita un precio de venta '
+                                'o un porcentaje de ganancia.'
+                            )
+                        }
+                    )
+        elif modo == Presupuesto.PRECIO:
             if attrs.get('precio_venta_usd_total') is None:
                 raise serializers.ValidationError(
                     {

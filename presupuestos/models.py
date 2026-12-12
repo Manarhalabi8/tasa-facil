@@ -24,10 +24,12 @@ class Presupuesto(models.Model):
     # Opciones válidas para el modo de cálculo del presupuesto
     PRECIO = 'PRECIO'
     PORCENTAJE = 'PORCENTAJE'
+    ITEM = 'ITEM'
 
     MODO_CHOICES = [
         (PRECIO, 'Precio (conozco el precio de venta)'),
         (PORCENTAJE, 'Porcentaje (quiero un % de ganancia)'),
+        (ITEM, 'Ítem (precio de venta por producto)'),
     ]
 
     # Usuario propietario del presupuesto
@@ -172,6 +174,21 @@ class ItemPresupuesto(models.Model):
         decimal_places=2,
         help_text='Valor de la tasa de compra (Bs por USD) para este ítem',
     )
+    # Precio de venta por unidad y porcentaje de ganancia del ítem (modo ITEM)
+    precio_venta_usd_unitario = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        blank=True,
+        null=True,
+        help_text='Precio de venta unitario en USD (opcional, modo por ítem)',
+    )
+    porcentaje_ganancia = models.DecimalField(
+        max_digits=6,
+        decimal_places=2,
+        blank=True,
+        null=True,
+        help_text='Porcentaje de ganancia del ítem (opcional, modo por ítem)',
+    )
 
     @property
     def subtotal_usd(self):
@@ -182,6 +199,20 @@ class ItemPresupuesto(models.Model):
     def subtotal_bs(self):
         """Subtotal en bolívares: subtotal USD × tasa de compra del ítem."""
         return self.subtotal_usd * self.tasa_compra_valor
+
+    @property
+    def subtotal_venta_usd(self):
+        """Venta del ítem en USD: precio unitario × cantidad (puede ser nulo)."""
+        if self.precio_venta_usd_unitario is None:
+            return None
+        return self.precio_venta_usd_unitario * self.cantidad
+
+    @property
+    def subtotal_venta_bs(self):
+        """Venta del ítem en bolívares usando la tasa de venta del presupuesto."""
+        if self.subtotal_venta_usd is None:
+            return None
+        return self.subtotal_venta_usd * self.presupuesto.tasa_venta_valor
 
     def __str__(self):
         return f"{self.nombre_snapshot} x{self.cantidad}"

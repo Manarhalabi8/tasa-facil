@@ -65,6 +65,43 @@ class CalculoPresupuestoServiceTests(TestCase):
         self.assertEqual(resultado['ganancia_bs'], Decimal('-100.00'))
         self.assertTrue(resultado['venta_a_perdida'])
 
+    def test_modo_item_suma_precios_por_item(self):
+        resultado = calcular_presupuesto(
+            items=[
+                {
+                    'nombre_snapshot': 'Harina',
+                    'costo_usd_unitario': Decimal('1.00'),
+                    'cantidad': Decimal('2'),
+                    'tasa_compra_fuente': 'BCV',
+                    'tasa_compra_valor': Decimal('30'),
+                    'precio_venta_usd_unitario': Decimal('2.00'),
+                },
+                {
+                    'nombre_snapshot': 'Cafe',
+                    'costo_usd_unitario': Decimal('5.00'),
+                    'cantidad': Decimal('1'),
+                    'tasa_compra_fuente': 'BCV',
+                    'tasa_compra_valor': Decimal('30'),
+                    'porcentaje_ganancia': Decimal('20'),
+                },
+            ],
+            tasa_venta_valor=Decimal('40'),
+            modo=Presupuesto.ITEM,
+            tasas_referencia=REFERENCIAS,
+        )
+
+        # Costo: 1*2*30 + 5*30 = 210 Bs.
+        # Venta: harina 2*2*40 = 160; cafe 6*40 = 240; total 400 Bs.
+        self.assertEqual(resultado['total_costo_bs'], Decimal('210.00'))
+        self.assertEqual(resultado['total_venta_bs'], Decimal('400.00'))
+        self.assertEqual(resultado['ganancia_bs'], Decimal('190.00'))
+        self.assertEqual(
+            resultado['items'][0]['precio_venta_usd_unitario'], '2.00'
+        )
+        self.assertEqual(
+            resultado['items'][1]['precio_venta_usd_unitario'], '6.00'
+        )
+
 
 class PresupuestoAPITests(TestCase):
     """Pruebas de integración de los endpoints de presupuestos."""
@@ -201,6 +238,95 @@ class PresupuestoAPITests(TestCase):
         self.assertEqual(xlsx.status_code, 200)
         contenido_xlsx = b''.join(xlsx.streaming_content)
         self.assertTrue(contenido_xlsx.startswith(b'PK'))
+
+    def test_crear_presupuesto_por_item(self):
+        payload = {
+            'nombre': 'Presupuesto por item',
+            'tasa_venta_fuente': 'BCV',
+            'tasa_venta_valor': '40',
+            'modo': 'ITEM',
+            'items': [
+                {
+                    'nombre_snapshot': 'Harina',
+                    'costo_usd_unitario': '1.00',
+                    'cantidad': '2',
+                    'tasa_compra_fuente': 'BCV',
+                    'tasa_compra_valor': '30',
+                    'precio_venta_usd_unitario': '2.00',
+                    'porcentaje_ganancia': '100.00',
+                }
+            ],
+        }
+
+        response = self.client.post(
+            '/api/v1/presupuestos/',
+            payload,
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data['modo'], 'ITEM')
+        self.assertEqual(Decimal(response.data['total_costo_bs']), Decimal('60.00'))
+        self.assertEqual(Decimal(response.data['total_venta_bs']), Decimal('160.00'))
+        self.assertEqual(Decimal(response.data['ganancia_bs']), Decimal('100.00'))
+        self.assertEqual(
+            response.data['items'][0]['precio_venta_usd_unitario'], '2.00'
+        )
+
+    def test_item_por_item_exige_precio_o_porcentaje(self):
+        payload = {
+            'nombre': 'Sin precio',
+            'tasa_venta_fuente': 'BCV',
+            'tasa_venta_valor': '40',
+            'modo': 'ITEM',
+            'items': [
+                {
+                    'nombre_snapshot': 'Harina',
+                    'costo_usd_unitario': '1.00',
+                    'cantidad': '1',
+                    'tasa_compra_fuente': 'BCV',
+                    'tasa_compra_valor': '30',
+                }
+            ],
+        }
+
+        response = self.client.post(
+            '/api/v1/presupuestos/',
+            payload,
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertIn('items', response.data)
+
+    def test_calcular_por_item_devuelve_venta_de_cada_item(self):
+        payload = {
+            'tasa_venta_fuente': 'BCV',
+            'tasa_venta_valor': '40',
+            'modo': 'ITEM',
+            'items': [
+                {
+                    'nombre_snapshot': 'Harina',
+                    'costo_usd_unitario': '1.00',
+                    'cantidad': '2',
+                    'tasa_compra_fuente': 'BCV',
+                    'tasa_compra_valor': '30',
+                    'precio_venta_usd_unitario': '2.00',
+                }
+            ],
+        }
+
+        response = self.client.post(
+            '/api/v1/presupuestos/calcular/',
+            payload,
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(Decimal(response.data['total_venta_bs']), Decimal('160.00'))
+        self.assertEqual(
+            response.data['items'][0]['subtotal_venta_bs'], '160.00'
+        )
 
     def test_producto_de_otro_usuario_no_es_accesible(self):
         from productos.models import Producto

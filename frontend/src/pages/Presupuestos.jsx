@@ -22,13 +22,23 @@ const MAPA_PRESUPUESTO_A_TASA = {
   BINANCE: 'Binance',
 };
 
+function etiquetaModo(modo) {
+  if (modo === 'ITEM') return 'Por ítem';
+  if (modo === 'PRECIO') return 'Precio';
+  return '%';
+}
+
 function nuevoItem() {
   return {
+    producto: '',
     nombre_snapshot: '',
     costo_usd_unitario: '',
     cantidad: '1',
     tasa_compra_fuente: 'BCV',
     tasa_compra_valor: '',
+    porcentaje_ganancia: '30',
+    precio_venta_usd_unitario: '',
+    campo_precio: 'PORCENTAJE',
   };
 }
 
@@ -37,16 +47,33 @@ function formInicial() {
     nombre: '',
     tasa_venta_fuente: 'BCV',
     tasa_venta_valor: '',
-    modo: 'PORCENTAJE',
-    porcentaje_ganancia_objetivo: '30',
-    precio_venta_usd_total: '',
     items: [nuevoItem()],
   };
+}
+
+/** Carga todo el catálogo, siguiendo la paginación de la API. */
+async function cargarProductos() {
+  const acumulado = [];
+  let url = '/productos/';
+
+  for (let pagina = 0; pagina < 50 && url; pagina += 1) {
+    const { data } = await api.get(url);
+    if (Array.isArray(data)) return [...acumulado, ...data];
+
+    acumulado.push(...(data.results || []));
+    if (!data.next) return acumulado;
+
+    const numero = new URL(data.next).searchParams.get('page');
+    url = numero ? `/productos/?page=${numero}` : null;
+  }
+
+  return acumulado;
 }
 
 export default function Presupuestos() {
   const [presupuestos, setPresupuestos] = useState([]);
   const [tasas, setTasas] = useState([]);
+  const [productos, setProductos] = useState([]);
   const [form, setForm] = useState(formInicial);
   const [resultado, setResultado] = useState(null);
   const [error, setError] = useState('');
@@ -55,11 +82,16 @@ export default function Presupuestos() {
   useEffect(() => {
     let activo = true;
 
-    Promise.all([api.get('/presupuestos/'), api.get('/tasas/actuales/')])
-      .then(([presupuestosResponse, tasasResponse]) => {
+    Promise.all([
+      api.get('/presupuestos/'),
+      api.get('/tasas/actuales/'),
+      cargarProductos(),
+    ])
+      .then(([presupuestosResponse, tasasResponse, listaProductos]) => {
         if (!activo) return;
 
         setPresupuestos(unwrap(presupuestosResponse.data) || []);
+        setProductos(listaProductos);
         const listaTasas = unwrap(tasasResponse.data) || [];
         setTasas(listaTasas);
 
@@ -99,6 +131,82 @@ export default function Presupuestos() {
     return tasas.find((tasa) => tasa.fuente === fuenteTasa);
   }
 
+  function costoTotalBs(items = form.items) {
+    return items.reduce((total, item) => {
+      const costo = Number(item.costo_usd_unitario);
+      const cantidad = Number(item.cantidad);
+      const tasa = Number(item.tasa_compra_valor);
+      if (![costo, cantidad, tasa].every(Number.isFinite)) return total;
+      return total + costo * cantidad * tasa;
+    }, 0);
+  }
+
+  function precioDesdePorcentajeItem(costo, porcentaje) {
+    const valorCosto = Number(costo);
+    const valorPorcentaje = Number(porcentaje);
+    if (
+      !(valorCosto > 0) ||
+      porcentaje === '' ||
+      porcentaje === null ||
+      !Number.isFinite(valorPorcentaje)
+    ) {
+      return '';
+    }
+    return (valorCosto * (1 + valorPorcentaje / 100)).toFixed(2);
+  }
+
+  function porcentajeDesdePrecioItem(costo, precio) {
+    const valorCosto = Number(costo);
+    const valorPrecio = Number(precio);
+    if (
+      !(valorCosto > 0) ||
+      precio === '' ||
+      precio === null ||
+      !Number.isFinite(valorPrecio)
+    ) {
+      return '';
+    }
+    return (((valorPrecio - valorCosto) / valorCosto) * 100).toFixed(2);
+  }
+
+  /** Completa el campo que el usuario no está editando. */
+  function sincronizarItem(item) {
+    if (item.campo_precio === 'PRECIO') {
+      return {
+        ...item,
+        porcentaje_ganancia: porcentajeDesdePrecioItem(
+          item.costo_usd_unitario,
+          item.precio_venta_usd_unitario
+        ),
+      };
+    }
+
+    return {
+      ...item,
+      precio_venta_usd_unitario: precioDesdePorcentajeItem(
+        item.costo_usd_unitario,
+        item.porcentaje_ganancia
+      ),
+    };
+  }
+
+  function subtotalVentaItem(item) {
+    const precio = Number(item.precio_venta_usd_unitario);
+    const cantidad = Number(item.cantidad);
+    if (!Number.isFinite(precio) || !Number.isFinite(cantidad)) return 0;
+    return precio * cantidad;
+  }
+
+  function ventaTotalUsd(items = form.items) {
+    return items.reduce((total, item) => total + subtotalVentaItem(item), 0);
+  }
+
+  function ventaTotalBs(items = form.items, tasa = form.tasa_venta_valor) {
+    const valorTasa = Number(tasa);
+    if (!Number.isFinite(valorTasa)) return 0;
+    return ventaTotalUsd(items) * valorTasa;
+  }
+
   function formConTasas() {
     const base = formInicial();
     if (!tasas.length) return base;
@@ -120,50 +228,93 @@ export default function Presupuestos() {
   }
 
   function onChange(event) {
-    setForm({ ...form, [event.target.name]: event.target.value });
+    const { name, value } = event.target;
+    setForm((previo) => ({ ...previo, [name]: value }));
   }
 
   function onTasaVentaFuente(event) {
     const fuente = event.target.value;
     const tasa = buscarTasa(fuente);
-    setForm({
-      ...form,
+    setForm((previo) => ({
+      ...previo,
       tasa_venta_fuente: fuente,
-      tasa_venta_valor: tasa ? tasa.valor_bs_por_usd : form.tasa_venta_valor,
-    });
+      tasa_venta_valor: tasa ? tasa.valor_bs_por_usd : previo.tasa_venta_valor,
+    }));
   }
 
   function onItemChange(index, field, value) {
-    const items = form.items.map((item, posicion) =>
-      posicion === index ? { ...item, [field]: value } : item
-    );
-    setForm({ ...form, items });
+    setForm((previo) => ({
+      ...previo,
+      items: previo.items.map((item, posicion) => {
+        if (posicion !== index) return item;
+
+        const siguiente = { ...item, [field]: value };
+        if (field === 'porcentaje_ganancia') {
+          siguiente.campo_precio = 'PORCENTAJE';
+        }
+        if (field === 'precio_venta_usd_unitario') {
+          siguiente.campo_precio = 'PRECIO';
+        }
+        return sincronizarItem(siguiente);
+      }),
+    }));
   }
 
   function onItemFuente(index, fuente) {
     const tasa = buscarTasa(fuente);
-    const items = form.items.map((item, posicion) =>
-      posicion === index
-        ? {
-            ...item,
-            tasa_compra_fuente: fuente,
-            ...(tasa ? { tasa_compra_valor: tasa.valor_bs_por_usd } : {}),
-          }
-        : item
+    setForm((previo) => ({
+      ...previo,
+      items: previo.items.map((item, posicion) =>
+        posicion === index
+          ? {
+              ...item,
+              tasa_compra_fuente: fuente,
+              ...(tasa ? { tasa_compra_valor: tasa.valor_bs_por_usd } : {}),
+            }
+          : item
+      ),
+    }));
+  }
+
+  function onProducto(index, productoId) {
+    const producto = productos.find(
+      (item) => String(item.id) === String(productoId)
     );
-    setForm({ ...form, items });
+    setForm((previo) => ({
+      ...previo,
+      items: previo.items.map((item, posicion) => {
+        if (posicion !== index) return item;
+        if (!producto) return { ...item, producto: '' };
+        return sincronizarItem({
+          ...item,
+          producto: producto.id,
+          nombre_snapshot: producto.nombre,
+          costo_usd_unitario: producto.costo_usd,
+        });
+      }),
+    }));
   }
 
   function agregarItem() {
-    setForm({ ...form, items: [...form.items, nuevoItem()] });
+    setForm((previo) => ({
+      ...previo,
+      items: [
+        ...previo.items,
+        {
+          ...nuevoItem(),
+          tasa_compra_fuente: previo.tasa_venta_fuente,
+          tasa_compra_valor: previo.tasa_venta_valor,
+        },
+      ],
+    }));
   }
 
   function quitarItem(index) {
     if (form.items.length === 1) return;
-    setForm({
-      ...form,
-      items: form.items.filter((_, posicion) => posicion !== index),
-    });
+    setForm((previo) => ({
+      ...previo,
+      items: previo.items.filter((_, posicion) => posicion !== index),
+    }));
   }
 
   function construirPayload(conNombre) {
@@ -171,27 +322,54 @@ export default function Presupuestos() {
       ...(conNombre ? { nombre: form.nombre } : {}),
       tasa_venta_fuente: form.tasa_venta_fuente,
       tasa_venta_valor: form.tasa_venta_valor,
-      modo: form.modo,
-      porcentaje_ganancia_objetivo:
-        form.modo === 'PORCENTAJE'
-          ? form.porcentaje_ganancia_objetivo
-          : null,
-      precio_venta_usd_total:
-        form.modo === 'PRECIO' ? form.precio_venta_usd_total : null,
+      modo: 'ITEM',
       items: form.items.map((item, index) => ({
+        ...(item.producto ? { producto: item.producto } : {}),
         nombre_snapshot: item.nombre_snapshot || `Ítem ${index + 1}`,
         costo_usd_unitario: item.costo_usd_unitario,
         cantidad: item.cantidad,
         tasa_compra_fuente: item.tasa_compra_fuente,
         tasa_compra_valor: item.tasa_compra_valor,
+        ...(item.precio_venta_usd_unitario !== ''
+          ? { precio_venta_usd_unitario: item.precio_venta_usd_unitario }
+          : {}),
+        ...(item.porcentaje_ganancia !== ''
+          ? { porcentaje_ganancia: item.porcentaje_ganancia }
+          : {}),
       })),
     };
+  }
+
+  function validarPrecio() {
+    for (const [indice, item] of form.items.entries()) {
+      const costo = Number(item.costo_usd_unitario);
+      if (!(costo > 0)) {
+        setError(`El ítem ${indice + 1} necesita un costo mayor que cero.`);
+        return false;
+      }
+
+      const precio = Number(item.precio_venta_usd_unitario);
+      const porcentaje = Number(item.porcentaje_ganancia);
+      const tienePrecio =
+        item.precio_venta_usd_unitario !== '' && precio > 0;
+      const tienePorcentaje =
+        item.porcentaje_ganancia !== '' && Number.isFinite(porcentaje);
+
+      if (!tienePrecio && !tienePorcentaje) {
+        setError(
+          `El ítem ${indice + 1} necesita un precio de venta o un porcentaje de ganancia.`
+        );
+        return false;
+      }
+    }
+    return true;
   }
 
   async function calcular(event) {
     event.preventDefault();
     setError('');
     setResultado(null);
+    if (!validarPrecio()) return;
     setGuardando(true);
     try {
       const { data } = await api.post(
@@ -214,6 +392,8 @@ export default function Presupuestos() {
       setError('Escribe un nombre para el presupuesto antes de guardarlo.');
       return;
     }
+
+    if (!validarPrecio()) return;
 
     setGuardando(true);
     try {
@@ -266,6 +446,8 @@ export default function Presupuestos() {
   function exportarXLSX() {
     return descargarBlob('/presupuestos/export_xlsx/', 'presupuestos.xlsx');
   }
+
+  const productosActivos = productos.filter((producto) => producto.activo);
 
   return (
     <section>
@@ -323,58 +505,38 @@ export default function Presupuestos() {
                 required
               />
             </label>
-
-            <label>
-              Modo de cálculo
-              <select name="modo" value={form.modo} onChange={onChange}>
-                <option value="PORCENTAJE">% de ganancia objetivo</option>
-                <option value="PRECIO">Precio de venta conocido</option>
-              </select>
-            </label>
-
-            {form.modo === 'PORCENTAJE' ? (
-              <label>
-                % ganancia objetivo
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  name="porcentaje_ganancia_objetivo"
-                  value={form.porcentaje_ganancia_objetivo}
-                  onChange={onChange}
-                  required
-                />
-              </label>
-            ) : (
-              <label>
-                Precio venta total (USD)
-                <input
-                  type="number"
-                  min="0.01"
-                  step="0.01"
-                  name="precio_venta_usd_total"
-                  value={form.precio_venta_usd_total}
-                  onChange={onChange}
-                  required
-                />
-              </label>
-            )}
           </div>
 
           <h3 className="subsection-title">Ítems</h3>
 
           {form.items.map((item, index) => (
-            <div className="item-row" key={index}>
-              <label>
-                Nombre
-                <input
-                  value={item.nombre_snapshot}
-                  onChange={(event) =>
-                    onItemChange(index, 'nombre_snapshot', event.target.value)
-                  }
-                  placeholder={`Ítem ${index + 1}`}
-                />
+            <div className="item-block" key={index}>
+              <label className="item-producto">
+                Producto del catálogo
+                <select
+                  value={item.producto || ''}
+                  onChange={(event) => onProducto(index, event.target.value)}
+                >
+                  <option value="">— Ítem manual —</option>
+                  {productosActivos.map((producto) => (
+                    <option key={producto.id} value={producto.id}>
+                      {producto.nombre} · ${fmt(producto.costo_usd)}
+                    </option>
+                  ))}
+                </select>
               </label>
+
+              <div className="item-row">
+                <label>
+                  Nombre
+                  <input
+                    value={item.nombre_snapshot}
+                    onChange={(event) =>
+                      onItemChange(index, 'nombre_snapshot', event.target.value)
+                    }
+                    placeholder={`Ítem ${index + 1}`}
+                  />
+                </label>
 
               <label>
                 Costo unitario USD
@@ -448,13 +610,78 @@ export default function Presupuestos() {
               >
                 Quitar
               </button>
+              </div>
+
+              <div className="item-venta">
+                <label>
+                  % ganancia
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={item.porcentaje_ganancia}
+                    onChange={(event) =>
+                      onItemChange(
+                        index,
+                        'porcentaje_ganancia',
+                        event.target.value
+                      )
+                    }
+                    placeholder="Ej: 30"
+                  />
+                </label>
+
+                <label>
+                  Precio venta unitario (USD)
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={item.precio_venta_usd_unitario}
+                    onChange={(event) =>
+                      onItemChange(
+                        index,
+                        'precio_venta_usd_unitario',
+                        event.target.value
+                      )
+                    }
+                    placeholder="Ej: 3.90"
+                  />
+                </label>
+
+                <div className="item-subtotal">
+                  <span className="stat-label">Subtotal venta</span>
+                  <strong>${fmt(subtotalVentaItem(item))}</strong>
+                  <span className="muted">
+                    Bs{' '}
+                    {fmt(
+                      subtotalVentaItem(item) *
+                        Number(form.tasa_venta_valor || 0)
+                    )}
+                  </span>
+                </div>
+              </div>
             </div>
           ))}
 
-          <div className="form-actions">
+          <div className="items-footer">
             <button type="button" className="btn btn-ghost" onClick={agregarItem}>
               + Agregar ítem
             </button>
+            <div className="totals-inline">
+              <span>
+                Costo total: <strong>Bs {fmt(costoTotalBs())}</strong>
+              </span>
+              <span>
+                Venta total: <strong>Bs {fmt(ventaTotalBs())}</strong>
+              </span>
+              <span>
+                Ganancia estimada:{' '}
+                <strong>Bs {fmt(ventaTotalBs() - costoTotalBs())}</strong>
+              </span>
+            </div>
+          </div>
+
+          <div className="form-actions">
             <button
               type="button"
               className="btn btn-secondary"
@@ -492,7 +719,42 @@ export default function Presupuestos() {
                 <span className="stat-label">% ganancia real</span>
                 <strong>{fmt(resultado.porcentaje_ganancia_real)}%</strong>
               </div>
+              <div>
+                <span className="stat-label">Venta en USD</span>
+                <strong>${fmt(resultado.total_venta_usd)}</strong>
+              </div>
             </div>
+
+            {resultado.items?.length > 0 && (
+              <div className="table-wrap result-items">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Ítem</th>
+                      <th>Costo Bs</th>
+                      <th>Venta Bs</th>
+                      <th>Ganancia Bs</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {resultado.items.map((item, index) => (
+                      <tr key={index}>
+                        <td>{item.nombre_snapshot}</td>
+                        <td>Bs {fmt(item.subtotal_bs)}</td>
+                        <td>Bs {fmt(item.subtotal_venta_bs)}</td>
+                        <td>
+                          Bs{' '}
+                          {fmt(
+                            Number(item.subtotal_venta_bs) -
+                              Number(item.subtotal_bs)
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
 
             <p className="muted">
               Ganancia equivalente: BCV ${fmt(resultado.ganancia_usd?.BCV)} · Euro $
@@ -532,7 +794,7 @@ export default function Presupuestos() {
                 {presupuestos.map((presupuesto) => (
                   <tr key={presupuesto.id}>
                     <td>{presupuesto.nombre}</td>
-                    <td>{presupuesto.modo}</td>
+                    <td>{etiquetaModo(presupuesto.modo)}</td>
                     <td>Bs {fmt(presupuesto.total_venta_bs)}</td>
                     <td>Bs {fmt(presupuesto.ganancia_bs)}</td>
                     <td>{fmt(presupuesto.porcentaje_ganancia_real)}%</td>

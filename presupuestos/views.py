@@ -74,6 +74,8 @@ class PresupuestoViewSet(viewsets.ModelViewSet):
                 'cantidad': item.cantidad,
                 'tasa_compra_fuente': item.tasa_compra_fuente,
                 'tasa_compra_valor': item.tasa_compra_valor,
+                'precio_venta_usd_unitario': item.precio_venta_usd_unitario,
+                'porcentaje_ganancia': item.porcentaje_ganancia,
             }
             for item in presupuesto.items.all()
         ]

@@ -4,6 +4,12 @@ from io import BytesIO
 
 from django.http import FileResponse
 
+MODO_ETIQUETAS = {
+    'ITEM': 'Por ítem',
+    'PRECIO': 'Precio',
+    'PORCENTAJE': 'Porcentaje',
+}
+
 
 def generar_pdf(presupuesto):
     """Genera un PDF con el detalle del presupuesto."""
@@ -62,13 +68,18 @@ def generar_pdf(presupuesto):
             pdf.showPage()
             y = alto - 2 * cm
             pdf.setFont('Helvetica', 9)
-        pdf.drawString(
-            x,
-            y,
+        detalle = (
             f'{item.nombre_snapshot} | {item.cantidad} x '
             f'${item.costo_usd_unitario} = '
-            f'Bs {item.subtotal_bs:.2f}',
+            f'Bs {item.subtotal_bs:.2f}'
         )
+        if item.precio_venta_usd_unitario is not None:
+            venta_bs = item.subtotal_venta_bs
+            detalle += (
+                f' | venta ${item.precio_venta_usd_unitario}'
+                f' = Bs {venta_bs:.2f}'
+            )
+        pdf.drawString(x, y, detalle)
         y -= 0.45 * cm
 
     y -= 0.5 * cm
@@ -131,7 +142,7 @@ def generar_xlsx(presupuestos):
                 presupuesto.pk,
                 presupuesto.nombre,
                 presupuesto.usuario.email,
-                presupuesto.modo,
+                MODO_ETIQUETAS.get(presupuesto.modo, presupuesto.modo),
                 float(presupuesto.total_costo_bs),
                 float(presupuesto.total_venta_bs),
                 float(presupuesto.ganancia_bs),
