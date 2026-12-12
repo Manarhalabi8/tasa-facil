@@ -10,22 +10,39 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.0/ref/settings/
 """
 
+import os
+from datetime import timedelta
 from pathlib import Path
+
+from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Cargar variables de entorno desde .env (si existe)
+load_dotenv(BASE_DIR / '.env')
 
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.0/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-j%veun7v81fm=9y%s$pg&7gof_87l$fyvfazr3@ovw!qt%t&j&'
+SECRET_KEY = os.environ.get(
+    'SECRET_KEY',
+    'django-insecure-j%veun7v81fm=9y%s$pg&7gof_87l$fyvfazr3@ovw!qt%t&j&',
+)
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.environ.get('DEBUG', 'True').lower() in ('1', 'true', 'yes', 'on')
 
-ALLOWED_HOSTS = ['localhost', '127.0.0.1', '0.0.0.0', 'web']
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.environ.get(
+        'ALLOWED_HOSTS',
+        'localhost,127.0.0.1,0.0.0.0,web,testserver',
+    ).split(',')
+    if host.strip()
+]
 
 
 # Application definition
@@ -37,6 +54,16 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    # Terceros
+    'rest_framework',
+    'rest_framework_simplejwt',
+    'rest_framework_simplejwt.token_blacklist',
+    'drf_spectacular',
+    'corsheaders',
+    'django_filters',
+    # API transversal
+    'api',
+    # Apps del proyecto
     'cuentas',  # gestión de usuarios y perfiles
     'tasas',  # consulta y almacenamiento de tasas
     'productos',  # catálogo de productos del usuario
@@ -45,6 +72,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -78,18 +106,27 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/5.0/ref/settings/#databases
 
-import os
+DB_ENGINE = os.environ.get('DB_ENGINE', 'django.db.backends.postgresql')
 
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.postgresql',
-        'NAME': os.environ.get('POSTGRES_DB', 'tasafacil'),
-        'USER': os.environ.get('POSTGRES_USER', 'tasafacil_user'),
-        'PASSWORD': os.environ.get('POSTGRES_PASSWORD', 'tasafacil_password'),
-        'HOST': os.environ.get('DB_HOST', 'db'),
-        'PORT': os.environ.get('DB_PORT', '5432'),
+if DB_ENGINE == 'django.db.backends.sqlite3':
+    # Útil para ejecutar pruebas o el proyecto sin Docker/PostgreSQL.
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': BASE_DIR / 'db.sqlite3',
+        }
     }
-}
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': os.environ.get('POSTGRES_DB', 'tasafacil'),
+            'USER': os.environ.get('POSTGRES_USER', 'tasafacil_user'),
+            'PASSWORD': os.environ.get('POSTGRES_PASSWORD', 'tasafacil_password'),
+            'HOST': os.environ.get('DB_HOST', 'db'),
+            'PORT': os.environ.get('DB_PORT', '5432'),
+        }
+    }
 
 
 # Password validation
@@ -144,3 +181,108 @@ AUTH_USER_MODEL = 'cuentas.User'
 LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'panel_usuario'
 LOGOUT_REDIRECT_URL = 'login'
+
+
+# Archivos subidos por usuarios (logos, etc.)
+MEDIA_URL = '/media/'
+MEDIA_ROOT = BASE_DIR / 'media'
+
+# Build de la SPA (Vite). Django la sirve en la raíz para tener una sola URL.
+SPA_DIST_DIR = BASE_DIR / 'frontend' / 'dist'
+
+
+# ---------------------------------------------------------------------------
+# Django REST Framework
+# ---------------------------------------------------------------------------
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': (
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
+    ),
+    'DEFAULT_PERMISSION_CLASSES': (
+        'rest_framework.permissions.IsAuthenticated',
+    ),
+    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
+    'PAGE_SIZE': 20,
+    'DEFAULT_FILTER_BACKENDS': (
+        'django_filters.rest_framework.DjangoFilterBackend',
+        'rest_framework.filters.SearchFilter',
+        'rest_framework.filters.OrderingFilter',
+    ),
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+    'DEFAULT_THROTTLE_CLASSES': (
+        'rest_framework.throttling.AnonRateThrottle',
+        'rest_framework.throttling.UserRateThrottle',
+    ),
+    'DEFAULT_THROTTLE_RATES': {
+        'anon': '120/min',
+        'user': '2000/day',
+        'login': '10/min',
+    },
+}
+
+# ---------------------------------------------------------------------------
+# JSON Web Tokens (SimpleJWT)
+# ---------------------------------------------------------------------------
+SIMPLE_JWT = {
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=30),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
+    'ROTATE_REFRESH_TOKENS': True,
+    'BLACKLIST_AFTER_ROTATION': True,
+    'UPDATE_LAST_LOGIN': True,
+    'AUTH_HEADER_TYPES': ('Bearer',),
+}
+
+# ---------------------------------------------------------------------------
+# Documentación OpenAPI (drf-spectacular)
+# ---------------------------------------------------------------------------
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'TasaFácil API',
+    'DESCRIPTION': (
+        'API REST de TasaFácil: autenticación JWT, tasas de cambio, '
+        'catálogo de productos y presupuestos con cálculo de ganancia.'
+    ),
+    'VERSION': '1.0.0',
+    'SERVE_INCLUDE_SCHEMA': False,
+    'COMPONENT_SPLIT_REQUEST': True,
+    'SWAGGER_UI_SETTINGS': {
+        'persistAuthorization': True,
+    },
+    'TAGS': [
+        {'name': 'Autenticación', 'description': 'Registro, login y perfiles.'},
+        {'name': 'Tasas', 'description': 'Tasas BCV, Euro y Binance.'},
+        {'name': 'Productos', 'description': 'Catálogo personal del usuario.'},
+        {'name': 'Presupuestos', 'description': 'Cálculo y gestión de presupuestos.'},
+        {'name': 'Usuarios', 'description': 'Administración de usuarios (staff).'},
+        {'name': 'Salud', 'description': 'Estado del servicio.'},
+    ],
+    # La compra y la venta comparten la misma lista de fuentes de tasa.
+    'ENUM_NAME_OVERRIDES': {
+        'FuenteTasaEnum': 'presupuestos.models.FUENTES_TASA_CHOICES',
+    },
+}
+
+# ---------------------------------------------------------------------------
+# CORS / CSRF (frontend Vite)
+# ---------------------------------------------------------------------------
+CORS_ALLOWED_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get(
+        'CORS_ALLOWED_ORIGINS',
+        'http://localhost:5173,http://127.0.0.1:5173',
+    ).split(',')
+    if origin.strip()
+]
+
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get(
+        'CSRF_TRUSTED_ORIGINS',
+        'http://localhost:5173,http://127.0.0.1:5173,'
+        'http://localhost:8000,http://127.0.0.1:8000',
+    ).split(',')
+    if origin.strip()
+]
+
+# CORS: la API se consume con JWT en el header Authorization.
+CORS_ALLOW_CREDENTIALS = False
+

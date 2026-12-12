@@ -1,6 +1,14 @@
 from django.conf import settings
 from django.db import models
 
+# Fuentes de tasa compartidas por el presupuesto (venta) y sus ítems (compra).
+FUENTES_TASA_CHOICES = [
+    ('BCV', 'BCV'),
+    ('EURO', 'Euro'),
+    ('BINANCE', 'Binance'),
+    ('MANUAL', 'Manual'),
+]
+
 
 class Presupuesto(models.Model):
     """Presupuesto de venta con snapshot de la tasa de cambio usada al vender."""
@@ -11,12 +19,7 @@ class Presupuesto(models.Model):
     BINANCE = 'BINANCE'
     MANUAL = 'MANUAL'
 
-    TASA_VENTA_FUENTE_CHOICES = [
-        (BCV, 'BCV'),
-        (EURO, 'Euro'),
-        (BINANCE, 'Binance'),
-        (MANUAL, 'Manual'),
-    ]
+    TASA_VENTA_FUENTE_CHOICES = FUENTES_TASA_CHOICES
 
     # Opciones válidas para el modo de cálculo del presupuesto
     PRECIO = 'PRECIO'
@@ -125,12 +128,7 @@ class ItemPresupuesto(models.Model):
     BINANCE = 'BINANCE'
     MANUAL = 'MANUAL'
 
-    TASA_COMPRA_FUENTE_CHOICES = [
-        (BCV, 'BCV'),
-        (EURO, 'Euro'),
-        (BINANCE, 'Binance'),
-        (MANUAL, 'Manual'),
-    ]
+    TASA_COMPRA_FUENTE_CHOICES = FUENTES_TASA_CHOICES
 
     # Presupuesto al que pertenece este ítem
     presupuesto = models.ForeignKey(

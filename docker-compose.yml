@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   db:
     image: postgres:15-alpine
@@ -18,6 +16,16 @@ services:
       timeout: 5s
       retries: 5
 
+  # Compila la SPA (frontend/dist) antes de arrancar Django.
+  spa_build:
+    image: node:20-alpine
+    container_name: tasa_facil_spa_build
+    working_dir: /app
+    command: sh -c "npm install --no-audit --no-fund && npm run build"
+    volumes:
+      - ./frontend:/app
+      - frontend_build_node_modules:/app/node_modules
+
   web:
     build: .
     container_name: tasa_facil_web
@@ -29,6 +37,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      spa_build:
+        condition: service_completed_successfully
     environment:
       - DJANGO_SETTINGS_MODULE=config.settings
       - POSTGRES_DB=tasafacil
@@ -36,8 +46,33 @@ services:
       - POSTGRES_PASSWORD=tasafacil_password
       - DB_HOST=db
       - DB_PORT=5432
+      - CORS_ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+      - CSRF_TRUSTED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,http://127.0.0.1:8000
     stdin_open: true
     tty: true
 
+  # Servidor de desarrollo de Vite (opcional, solo para programar el frontend).
+  # Se levanta con: docker compose --profile dev up -d
+  frontend:
+    image: node:20-alpine
+    container_name: tasa_facil_frontend
+    working_dir: /app
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    profiles: ["dev"]
+    volumes:
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules
+    ports:
+      - "5173:5173"
+    environment:
+      - VITE_PROXY_TARGET=http://web:8000
+    depends_on:
+      web:
+        condition: service_started
+      spa_build:
+        condition: service_completed_successfully
+
 volumes:
   postgres_data:
+  frontend_node_modules:
+  frontend_build_node_modules:
