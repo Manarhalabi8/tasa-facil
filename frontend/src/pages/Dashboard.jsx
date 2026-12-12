@@ -89,7 +89,7 @@ export default function Dashboard() {
               )}
             </div>
             <strong className="rate-value">
-              {fmt(tasa.valor_bs_por_usd, 4)} <small>Bs/USD</small>
+              {fmt(tasa.valor_bs_por_usd)} <small>Bs/USD</small>
             </strong>
             <span className="muted">Fecha: {fmtFecha(tasa.fecha)}</span>
           </article>

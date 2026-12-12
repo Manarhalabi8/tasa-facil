@@ -31,7 +31,7 @@ class Tasa(models.Model):
     )
     valor_bs_por_usd = models.DecimalField(
         max_digits=14,
-        decimal_places=4,
+        decimal_places=2,
         help_text='Valor en bolívares por un dólar estadounidense',
     )
     fecha = models.DateField(

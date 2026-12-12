@@ -14,9 +14,7 @@ export default function Layout() {
   return (
     <div className="app-shell">
       <header className="topbar">
-        <div className="brand">
-          TasaFácil <span>API</span>
-        </div>
+        <div className="brand">TasaFácil</div>
 
         <nav className="nav">
           <NavLink to="/" end>
@@ -38,10 +36,6 @@ export default function Layout() {
       <main className="content">
         <Outlet />
       </main>
-
-      <footer className="footer">
-        TasaFácil · Django REST Framework + Vite.js
-      </footer>
     </div>
   );
 }

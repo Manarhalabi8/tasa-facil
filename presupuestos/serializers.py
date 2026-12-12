@@ -240,8 +240,8 @@ class CalculoItemSerializer(serializers.Serializer):
     )
     tasa_compra_valor = serializers.DecimalField(
         max_digits=14,
-        decimal_places=4,
-        min_value=Decimal('0.0001'),
+        decimal_places=2,
+        min_value=Decimal('0.01'),
     )
 
     def validate_producto(self, value):
@@ -264,8 +264,8 @@ class CalculoPresupuestoSerializer(serializers.Serializer):
     )
     tasa_venta_valor = serializers.DecimalField(
         max_digits=14,
-        decimal_places=4,
-        min_value=Decimal('0.0001'),
+        decimal_places=2,
+        min_value=Decimal('0.01'),
     )
     modo = serializers.ChoiceField(
         choices=Presupuesto.MODO_CHOICES,

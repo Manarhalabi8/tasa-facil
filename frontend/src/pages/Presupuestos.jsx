@@ -315,8 +315,8 @@ export default function Presupuestos() {
               Valor tasa venta (Bs/USD)
               <input
                 type="number"
-                min="0.0001"
-                step="any"
+                min="0.01"
+                step="0.01"
                 name="tasa_venta_valor"
                 value={form.tasa_venta_valor}
                 onChange={onChange}
@@ -426,8 +426,8 @@ export default function Presupuestos() {
                 Valor (Bs/USD)
                 <input
                   type="number"
-                  min="0.0001"
-                  step="any"
+                  min="0.01"
+                  step="0.01"
                   value={item.tasa_compra_valor}
                   onChange={(event) =>
                     onItemChange(

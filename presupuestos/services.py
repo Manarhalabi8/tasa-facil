@@ -6,7 +6,6 @@ from tasas.models import Tasa
 
 CIEN = Decimal('100')
 DOS_DECIMALES = Decimal('0.01')
-CUATRO_DECIMALES = Decimal('0.0001')
 FUENTES_REFERENCIA = ('BCV', 'Euro', 'Binance')
 
 
@@ -75,7 +74,7 @@ def calcular_presupuesto(
                 'costo_usd_unitario': str(_q(costo)),
                 'cantidad': str(_q(cantidad)),
                 'tasa_compra_fuente': item.get('tasa_compra_fuente', ''),
-                'tasa_compra_valor': str(_q(tasa_compra, CUATRO_DECIMALES)),
+                'tasa_compra_valor': str(_q(tasa_compra)),
                 'subtotal_usd': str(_q(subtotal_usd)),
                 'subtotal_bs': str(_q(subtotal_bs)),
             }

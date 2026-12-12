@@ -1,11 +1,13 @@
 """Servicios de tasas de cambio: consulta, conversión y actualización."""
 
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 import requests
 
 from .models import Tasa
+
+DOS_DECIMALES = Decimal('0.01')
 
 DOLAR_API_URL = 'https://ve.dolarapi.com/v1/dolares'
 EURO_API_URL = 'https://ve.dolarapi.com/v1/euros'
@@ -68,6 +70,12 @@ def _valor(item):
     return None
 
 
+def _redondear(valor):
+    """Normaliza una tasa a dos decimales (Bs por USD)."""
+
+    return Decimal(valor).quantize(DOS_DECIMALES, rounding=ROUND_HALF_UP)
+
+
 def actualizar_tasas_desde_proveedor(fecha=None):
     """Actualiza las tasas desde la API pública ``ve.dolarapi.com``.
 
@@ -88,7 +96,7 @@ def actualizar_tasas_desde_proveedor(fecha=None):
             tasa, creada = Tasa.objects.update_or_create(
                 fuente=fuente,
                 fecha=fecha,
-                defaults={'valor_bs_por_usd': valor, 'origen': Tasa.AUTO},
+                defaults={'valor_bs_por_usd': _redondear(valor), 'origen': Tasa.AUTO},
             )
             actualizadas.append(
                 {
@@ -109,7 +117,7 @@ def actualizar_tasas_desde_proveedor(fecha=None):
             tasa, creada = Tasa.objects.update_or_create(
                 fuente=Tasa.EURO,
                 fecha=fecha,
-                defaults={'valor_bs_por_usd': valor, 'origen': Tasa.AUTO},
+                defaults={'valor_bs_por_usd': _redondear(valor), 'origen': Tasa.AUTO},
             )
             actualizadas.append(
                 {

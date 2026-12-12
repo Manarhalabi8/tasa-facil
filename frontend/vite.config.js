@@ -10,6 +10,12 @@ export default defineConfig({
   server: {
     host: true,
     port: 5173,
+    // En Windows + Docker los eventos de archivos no siempre llegan al
+    // contenedor; el sondeo garantiza que Vite detecte los cambios.
+    watch: {
+      usePolling: true,
+      interval: 300,
+    },
     proxy: {
       '/api': {
         target,

@@ -86,7 +86,7 @@ export default function Tasas() {
               </span>
             </div>
             <strong className="rate-value">
-              {fmt(tasa.valor_bs_por_usd, 4)} <small>Bs/USD</small>
+              {fmt(tasa.valor_bs_por_usd)} <small>Bs/USD</small>
             </strong>
             <div className="rate-meta">
               <span>Fecha: {fmtFecha(tasa.fecha)}</span>
@@ -142,15 +142,15 @@ export default function Tasas() {
         {resultado && (
           <div className="result-box">
             <span>
-              {resultado.monto} {resultado.direccion === 'usd_a_bs' ? 'USD' : 'Bs'} ={' '}
+              {fmt(resultado.monto)} {resultado.direccion === 'usd_a_bs' ? 'USD' : 'Bs'} ={' '}
             </span>
             <strong>
-              {fmt(resultado.resultado, 4)}{' '}
+              {fmt(resultado.resultado)}{' '}
               {resultado.direccion === 'usd_a_bs' ? 'Bs' : 'USD'}
             </strong>
             <span className="muted">
               {' '}
-              · Tasa {resultado.fuente} {fmt(resultado.tasa, 4)} Bs/USD
+              · Tasa {resultado.fuente} {fmt(resultado.tasa)} Bs/USD
             </span>
           </div>
         )}

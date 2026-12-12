@@ -38,9 +38,7 @@ export default function Register() {
   return (
     <div className="auth-page">
       <div className="auth-card">
-        <div className="auth-brand">
-          TasaFácil <span>API</span>
-        </div>
+        <div className="auth-brand">TasaFácil</div>
         <p className="auth-subtitle">Crea tu cuenta de emprendedor.</p>
 
         {error && <div className="alert alert-error">{error}</div>}

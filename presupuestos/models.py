@@ -49,7 +49,7 @@ class Presupuesto(models.Model):
     )
     tasa_venta_valor = models.DecimalField(
         max_digits=14,
-        decimal_places=4,
+        decimal_places=2,
         help_text='Valor de la tasa de venta (Bs por USD) al momento del presupuesto',
     )
     # Modo de cálculo: se conoce el precio de venta o se desea un % de ganancia
@@ -169,7 +169,7 @@ class ItemPresupuesto(models.Model):
     )
     tasa_compra_valor = models.DecimalField(
         max_digits=14,
-        decimal_places=4,
+        decimal_places=2,
         help_text='Valor de la tasa de compra (Bs por USD) para este ítem',
     )
 
